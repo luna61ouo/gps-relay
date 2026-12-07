@@ -39,7 +39,18 @@ uvicorn main:app --host 127.0.0.1 --port 8767 --ws-max-size 16384
 ## Nginx (TLS)
 
 ```nginx
+# In the http { } block (for example /etc/nginx/conf.d/gps-relay-limits.conf):
+limit_conn_zone $binary_remote_addr zone=gps_relay_conn:10m;
+limit_req_zone  $binary_remote_addr zone=gps_relay_req:1m rate=5r/s;
+
 location /relay/ {
+    # Per-address limits: at most 20 open connections, 5 new ones per second.
+    # Without them one client can hold all MAX_TOTAL_TOKENS (500) rooms with
+    # idle connections, and every other user gets "Server at capacity".
+    # They belong here: behind nginx the relay sees every client as 127.0.0.1.
+    limit_conn gps_relay_conn 20;
+    limit_req zone=gps_relay_req burst=10 nodelay;
+
     proxy_pass http://127.0.0.1:8767/;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
